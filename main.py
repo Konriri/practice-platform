@@ -82,7 +82,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         detail="Неверные учетные данные",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    # Расшифровывается токен, ищем email.
+    #расшифровывается токен, ищем email.
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
@@ -160,7 +160,7 @@ def create_practice(
 def get_comments(practice_id: int, db: Session = Depends(get_db)):
     return db.query(CommentDB).filter(CommentDB.practice_id == practice_id).all()
 
-# Добавить комментарий к практике (только для авторизованных)
+#добавить коммент(авт)
 @app.post("/practices/{practice_id}/comments")
 def create_comment(
         practice_id: int,
@@ -168,7 +168,7 @@ def create_comment(
         db: Session = Depends(get_db),
         current_user: UserDB = Depends(get_current_user)
 ):
-    # Проверяем, что практика с таким ID существует
+    #практика с ID существует
     practice = db.query(PracticeDB).filter(PracticeDB.id == practice_id).first()
     if not practice:
         raise HTTPException(status_code=404, detail="Практика не найдена")
