@@ -1,8 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
-#from typing import List
-#app = FastAPI()
 from sqlalchemy import create_engine, Column, Integer, String
 from sqlalchemy.orm import sessionmaker, declarative_base, Session
 from passlib.context import CryptContext
@@ -12,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 #Безопасность
 SECRET_KEY = "atomskills_practice_platform_secMKI"
 ALGORITHM = "HS256" #алгоритм для шифрования токенов
-ACCESS_TOKEN_EXPIRE_MINUTES = 30 #через сколько повторный вход
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 #База данных
 SQLALCHEMY_DATABASE_URL = "sqlite:///./practice.db"
@@ -38,14 +36,19 @@ class UserDB(Base): #таблица пользователенй
     hashed_password = Column(String)
     role = Column(String, default="участник")
 
-Base.metadata.create_all(bind=engine)
-
 class PracticeDB(Base): #таблица практик
     __tablename__ = "practices"
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String, index=True)
     description = Column(String)
     author_id = Column(Integer)
+
+class CommentDB(Base):
+    __tablename__ = "comments"
+    id = Column(Integer, primary_key=True, index=True)
+    text = Column(String)
+    practice_id = Column(Integer)  #к какой практике
+    author_id = Column(Integer)  #кто написал
 
 #схемы данных
 class UserCreate(BaseModel):
@@ -59,6 +62,9 @@ class Token(BaseModel):
 class PracticeCreate(BaseModel):
     title: str
     description: str
+
+class CommentCreate(BaseModel):
+    text: str
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token") #авторизация и jtw дай логин и пароль
 
@@ -149,6 +155,35 @@ def create_practice(
     db.commit()
     db.refresh(new_practice)
     return {"message": "Практика сохранена", "practice": new_practice}
+
+@app.get("/practices/{practice_id}/comments")
+def get_comments(practice_id: int, db: Session = Depends(get_db)):
+    return db.query(CommentDB).filter(CommentDB.practice_id == practice_id).all()
+
+# Добавить комментарий к практике (только для авторизованных)
+@app.post("/practices/{practice_id}/comments")
+def create_comment(
+        practice_id: int,
+        comment: CommentCreate,
+        db: Session = Depends(get_db),
+        current_user: UserDB = Depends(get_current_user)
+):
+    # Проверяем, что практика с таким ID существует
+    practice = db.query(PracticeDB).filter(PracticeDB.id == practice_id).first()
+    if not practice:
+        raise HTTPException(status_code=404, detail="Практика не найдена")
+
+    new_comment = CommentDB(
+        text=comment.text,
+        practice_id=practice_id,
+        author_id=current_user.id
+    )
+    db.add(new_comment)
+    db.commit()
+    db.refresh(new_comment)
+    return {"message": "Комментарий добавлен", "comment": new_comment}
+
+Base.metadata.create_all(bind=engine)
 
 # возможно пригодится
 # class Practice(BaseModel):
