@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Платформа практик</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f4f4f9; }
+        .container { max-width: 800px; margin: 0 auto; }
+        h1 { color: #1f4e79; }
+        h2 { color: #1f4e79; margin-top: 0; }
+        .practice-card { background: white; border-radius: 8px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .practice-title { font-size: 20px; font-weight: bold; color: #333; }
+        .practice-desc { color: #555; margin: 8px 0; }
+        .meta { font-size: 12px; color: #888; }
+        .btn { display: inline-block; padding: 10px 15px; background: #1f4e79; color: white; text-decoration: none; border-radius: 5px; margin-top: 10px; border: none; cursor: pointer; }
+        .btn:hover { background: #163a5c; }
+        .auth-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .auth-user { background: #e8f5e9; }
+        .auth-guest { background: #fff3e0; }
+        a { color: #1f4e79; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Платформа обмена практиками</h1>
+        <p>Добро пожаловать! Здесь участники конкурсов делятся своим опытом.</p>
+
+        {# Блок входа / выхода #}
+        {% if user %}
+            <div class="auth-box auth-user">
+                Вы вошли как: <strong>{{ user.email }}</strong> ({{ user.role }})
+                <a href="/web/logout" style="margin-left: 15px; color: #c62828;">Выйти</a>
+            </div>
+        {% else %}
+            <div class="auth-box auth-guest">
+                Вы гость. <a href="/web/login">Войдите</a>, чтобы добавить практику.
+            </div>
+        {% endif %}
+
+        {# Форма добавления практики — видна ТОЛЬКО авторизованным #}
+        {% if user %}
+        <div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+            <h2>Добавить новую практику</h2>
+            <form method="post" action="/web/add">
+                <div style="margin-bottom: 10px;">
+                    <label>Название:</label><br>
+                    <input type="text" name="title" required style="width: 100%; padding: 8px; margin-top: 4px;">
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label>Описание:</label><br>
+                    <textarea name="description" required rows="3" style="width: 100%; padding: 8px; margin-top: 4px;"></textarea>
+                </div>
+                <button type="submit" class="btn">Сохранить</button>
+            </form>
+        </div>
+        {% endif %}
+
+        {# Список практик #}
+        <div id="practices-list">
+            {% for practice in practices %}
+                <div class="practice-card">
+                    <div class="practice-title">{{ practice.title }}</div>
+                    <div class="practice-desc">{{ practice.description }}</div>
+                    <div class="meta">Автор: ID {{ practice.author_id }}</div>
+                </div>
+            {% else %}
+                <p>Пока нет практик. Станьте первым!</p>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>

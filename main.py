@@ -1,3 +1,4 @@
+from fastapi import FastAPI, Depends, HTTPException, status, Form
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
@@ -6,6 +7,10 @@ from sqlalchemy.orm import sessionmaker, declarative_base, Session
 from passlib.context import CryptContext
 from jose import JWTError, jwt
 from datetime import datetime, timedelta, timezone
+from fastapi.templating import Jinja2Templates
+from fastapi.requests import Request
+from fastapi import Response, Cookie
+from fastapi.responses import RedirectResponse, HTMLResponse
 
 #Безопасность
 SECRET_KEY = "atomskills_practice_platform_secMKI"
@@ -75,7 +80,6 @@ def create_access_token(data: dict):
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
-
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(lambda: SessionLocal())):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -98,12 +102,30 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
 app = FastAPI() #инициал FastAPI
 
+from starlette.middleware.sessions import SessionMiddleware
+app.add_middleware(SessionMiddleware, secret_key="atomskills_practice_platform_secMKI")
+
+templates = Jinja2Templates(directory="templates")
+
 def get_db(): #сессии базы данных
     db = SessionLocal()
     try:
         yield db
     finally:
         db.close()
+
+def get_user_from_cookie(request: Request, db: Session = Depends(get_db)):
+    token = request.cookies.get("access_token")
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = payload.get("sub")
+        if email is None:
+            return None
+    except JWTError:
+        return None
+    return db.query(UserDB).filter(UserDB.email == email).first()
 
 
 #ЭНДПОИНТЫ (ТОЧКИ ВХОДА API)
@@ -182,6 +204,58 @@ def create_comment(
     db.commit()
     db.refresh(new_comment)
     return {"message": "Комментарий добавлен", "comment": new_comment}
+
+@app.get("/web")
+async def read_practices(request: Request, db: Session = Depends(get_db)):
+    practices = db.query(PracticeDB).all()
+    user = get_user_from_cookie(request, db)
+    return templates.TemplateResponse(request, "index.html", {
+        "practices": practices,
+        "user": user
+    })
+
+from fastapi.responses import RedirectResponse
+
+
+@app.post("/web/add")
+async def add_practice_web(
+        request: Request,
+        title: str = Form(...),
+        description: str = Form(...),
+        db: Session = Depends(get_db)
+):
+    user = get_user_from_cookie(request, db)
+    if not user:
+        return RedirectResponse(url="/web/login", status_code=303)
+
+    new_practice = PracticeDB(title=title, description=description, author_id=user.id)
+    db.add(new_practice)
+    db.commit()
+    return RedirectResponse(url="/web", status_code=303)
+
+@app.get("/web/login")
+async def login_page(request: Request):
+    return templates.TemplateResponse(request, "login.html", {})
+
+
+@app.post("/web/login")
+async def login_post(request: Request, email: str = Form(...), password: str = Form(...),
+                     db: Session = Depends(get_db)):
+    user = db.query(UserDB).filter(UserDB.email == email).first()
+    if not user or not verify_password(password, user.hashed_password):
+        return templates.TemplateResponse(request, "login.html", {"error": "Неверный email или пароль"})
+
+    token = create_access_token(data={"sub": user.email})
+    response = RedirectResponse(url="/web", status_code=303)
+    response.set_cookie(key="access_token", value=token, httponly=True)
+    return response
+
+
+@app.get("/web/logout")
+async def logout():
+    response = RedirectResponse(url="/web", status_code=303)
+    response.delete_cookie("access_token")
+    return response
 
 Base.metadata.create_all(bind=engine)
 
